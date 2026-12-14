@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kanban</title>
+  <script>
+    // Apply the saved theme before first paint (no flash of the wrong theme)
+    try {
+      var s = JSON.parse(localStorage.getItem("kanbanSettings") || "{}");
+      var th = s.theme || "auto";
+      if (th === "auto") th = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      document.documentElement.dataset.theme = th;
+    } catch (e) {}
+  </script>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="vendor/msal-browser.min.js"></script>
+  <script src="config.js"></script>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="title-row">
+      <div>
+        <h1 class="view-title" id="viewTitle">Board</h1>
+        <div class="view-sub" id="viewSub"></div>
+      </div>
+      <span class="spacer"></span>
+      <span id="who" class="muted small"></span>
+      <button id="btnTheme" class="icon" data-i18n-title="theme">◐</button>
+      <button id="btnRefresh" class="icon" data-i18n-title="refresh">⟳</button>
+      <button id="btnSettings" class="icon" data-i18n-title="settings">⚙</button>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-view="board" class="active" data-i18n="v_board">Board</button>
+      <button data-view="matrix" data-i18n="v_matrix">Matrix</button>
+      <button data-view="today" data-i18n="v_today">Today</button>
+      <button data-view="upcoming" data-i18n="v_upcoming">Upcoming</button>
+    </nav>
+
+    <form id="quickAdd" class="quickadd" autocomplete="off">
+      <span class="plus">＋</span>
+      <input id="qaInput" data-i18n-ph="qa_ph">
+      <button class="primary" type="submit" data-i18n="add">Add</button>
+    </form>
+    <div id="qaPreview" class="qa-preview"></div>
+
+    <div class="filters">
+      <input id="search" type="search" data-i18n-ph="search">
+      <select id="listFilter"></select>
+      <select id="labelFilter"></select>
+    </div>
+    <div class="row">
+      <button id="btnFromEmail" class="primary small-btn hidden" data-i18n="from_email">+ Task from this email</button>
+      <span class="spacer"></span>
+      <span class="hint" data-i18n="hint">Ctrl+V = paste screenshot · Q = quick add</span>
+    </div>
+  </header>
+
+  <div id="banner" class="banner hidden"></div>
+  <div id="signin" class="signin hidden">
+    <p data-i18n="signin_text">Sign in with your Microsoft account to load your tasks.</p>
+    <button id="btnSignIn" class="primary" data-i18n="signin">Sign in</button>
+  </div>
+
+  <main id="board" class="board"></main>
+  <main id="matrix" class="matrix hidden"></main>
+  <main id="listView" class="listview hidden"></main>
+
+  <!-- Task details -->
+  <aside id="drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <button id="drawerClose" class="icon" data-i18n-title="close">✕</button>
+      <span class="spacer"></span>
+      <button id="btnDelete" class="danger small-btn" data-i18n="delete">Delete</button>
+    </div>
+    <div class="drawer-body">
+      <div class="panel">
+        <div id="dParentRow" class="parent-row"></div>
+        <div class="title-line">
+          <button id="dCheck" class="check">✓</button>
+          <input id="dTitle" class="title-input">
+          <button id="dStar" class="star" data-i18n-title="important">☆</button>
+        </div>
+        <ul id="dSubs" class="subs"></ul>
+        <form id="dSubForm" class="row"><input id="dSubInput" data-i18n-ph="add_step"><button type="submit" data-i18n="add">Add</button></form>
+      </div>
+
+      <div class="panel">
+        <div class="grid2">
+          <label><span data-i18n="column">Column</span><select id="dColumn"></select></label>
+          <label><span data-i18n="priority">Priority</span><select id="dPriority"></select></label>
+          <label><span data-i18n="due">Due date</span><input id="dDue" type="date"></label>
+          <label><span data-i18n="reminder">Reminder</span><input id="dReminder" type="time"></label>
+          <label><span data-i18n="repeat">Repeat</span><select id="dRepeat"></select></label>
+          <label><span data-i18n="list">List</span><select id="dList"></select></label>
+          <label><span data-i18n="person">Person</span><input id="dPerson" list="dPeople" data-i18n-ph="person_ph"><datalist id="dPeople"></datalist></label>
+          <label><span data-i18n="parent">Parent task</span><select id="dParent"></select></label>
+        </div>
+        <label><span data-i18n="labels">Labels</span><input id="dLabels" data-i18n-ph="labels_ph"></label>
+        <a id="dEmail" class="email-link hidden" target="_blank" rel="noopener" data-i18n="open_email">✉ Open original email</a>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head"><strong data-i18n="subtasks">Sub-tasks</strong><span id="dChildCount" class="muted small"></span></div>
+        <ul id="dChildren" class="kids"></ul>
+        <form id="dChildForm" class="row"><input id="dChildInput" data-i18n-ph="add_subtask_ph"><button type="submit" data-i18n="add">Add</button></form>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head">
+          <strong data-i18n="attachments">Attachments</strong>
+          <span class="spacer"></span>
+          <label class="filebtn"><span data-i18n="add_file">+ Add file</span><input id="dFile" type="file" multiple hidden></label>
+        </div>
+        <div id="dDrop" class="dropzone" data-i18n="drop_hint"></div>
+        <ul id="dAtts" class="atts"></ul>
+      </div>
+
+      <div class="panel">
+        <div class="sec-head"><strong data-i18n="comments">Comments</strong></div>
+        <ul id="dComments" class="comments"></ul>
+        <form id="dCommentForm" class="row"><input id="dCommentInput" data-i18n-ph="comment_ph"><button type="submit" data-i18n="add">Add</button></form>
+      </div>
+
+      <div class="panel">
+        <label><span data-i18n="notes">Notes</span><textarea id="dNotes" rows="5" data-i18n-ph="notes_ph"></textarea></label>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Settings -->
+  <div id="setModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="row"><strong data-i18n="settings">Settings</strong><span class="spacer"></span><button id="setClose" class="icon">✕</button></div>
+
+      <h4 data-i18n="appearance">Appearance</h4>
+      <div class="row"><span class="muted small" style="width:70px" data-i18n="theme">Theme</span>
+        <div class="seg" id="segTheme" style="flex:1">
+          <button data-val="auto" data-i18n="th_auto">Auto</button><button data-val="light" data-i18n="th_light">Light</button><button data-val="dark" data-i18n="th_dark">Dark</button>
+        </div>
+      </div>
+      <div class="row"><span class="muted small" style="width:70px" data-i18n="language">Language</span>
+        <div class="seg" id="segLang" style="flex:1">
+          <button data-val="auto" data-i18n="th_auto">Auto</button><button data-val="pl">Polski</button><button data-val="en">English</button>
+        </div>
+      </div>
+
+      <h4 data-i18n="board_cols">Board columns</h4>
+      <p class="muted small" data-i18n="cols_help"></p>
+      <ul id="colList" class="col-list"></ul>
+      <form id="colForm" class="row">
+        <input id="colNewName" data-i18n-ph="new_col_ph">
+        <button class="primary" type="submit" data-i18n="add">Add</button>
+      </form>
+
+      <label class="row small"><input type="checkbox" id="optHideKids"> <span data-i18n="hide_children">Show sub-tasks only inside their parent task</span></label>
+
+      <h4 data-i18n="prio_names">Priority names (Eisenhower matrix)</h4>
+      <p class="muted small" data-i18n="prio_help"></p>
+      <ul id="quadList" class="col-list"></ul>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="i18n.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
