@@ -117,7 +117,12 @@
   // ---------- Task model ----------
   const cats = (x) => x.categories || [];
   const isDone = (x) => x.status === "completed";
+  // Quadrants can be stored two ways: as To Do lists (one list per quadrant, set in Settings),
+  // or – for tasks on other lists – as star (Important) + "Urgent" category.
+  function quadLists() { const m = S.settings.quadLists; return m && Object.values(m).some(Boolean) ? m : null; }
+  function quadOfList(listId) { const m = quadLists(); if (!m) return 0; for (const q of [1, 2, 3, 4]) if (m[q] && m[q] === listId) return q; return 0; }
   function quadOf(x) {
+    const ql = quadOfList(x.listId); if (ql) return ql;
     const imp = x.importance === "high", urg = cats(x).includes(URGENT);
     return imp && urg ? 1 : imp ? 2 : urg ? 3 : 4;
   }
@@ -277,14 +282,18 @@
     async loadAll() {
       const lists = await gAll("/me/todo/lists");
       const cutoff = Date.now() - DONE_DAYS * 864e5;
+      const failed = [];
       const per = await Promise.all(lists.map(async (l) => {
         let tasks;
         try { tasks = await gAll(`/me/todo/lists/${l.id}/tasks?$top=100&$expand=checklistItems,linkedResources`); }
-        catch (e) { tasks = await gAll(`/me/todo/lists/${l.id}/tasks?$top=100`); }
+        catch (e) {
+          try { tasks = await gAll(`/me/todo/lists/${l.id}/tasks?$top=100`); }
+          catch (e2) { console.error(l.displayName, e2); failed.push(l.displayName); return []; }
+        }
         return tasks.filter((x) => !isDone(x) || !x.completedDateTime || new Date(x.completedDateTime.dateTime.replace(/\.\d+$/, "") + "Z").getTime() > cutoff)
           .map((x) => Object.assign(x, { listId: l.id }));
       }));
-      return { lists, tasks: per.flat() };
+      return { lists, tasks: per.flat(), failed };
     },
     async create(listId, body) { const x = await g(`/me/todo/lists/${listId}/tasks`, { method: "POST", body }); x.listId = listId; return x; },
     async patch(x, body) { return g(`/me/todo/lists/${x.listId}/tasks/${x.id}`, { method: "PATCH", body }); },
@@ -399,7 +408,16 @@
     try { const r = await API.patch(x, patch); if (r && r.id) Object.assign(x, r, { listId: x.listId }); render(); if (!quiet) refreshDrawer(); }
     catch (e) { Object.assign(x, before); render(); refreshDrawer(); fail(e); }
   }
-  async function setQuad(x, q) { if (quadOf(x) !== q) await patchTask(x, quadPatch(x, q)); }
+  async function setQuad(x, q) {
+    if (quadOf(x) === q) return;
+    const m = quadLists();
+    if (m && m[q] && writableList(m[q])) {
+      const copy = await moveTask(x, m[q]);
+      if (copy && S.openId === x.id) openDrawer(copy.id);
+      return;
+    }
+    await patchTask(x, quadPatch(x, q));
+  }
   async function toggleImportant(x) { await patchTask(x, { importance: x.importance === "high" ? "normal" : "high" }); }
   async function moveToColumn(x, col) { if (columnOf(x).id !== col.id) await patchTask(x, columnPatch(x, col)); }
   async function toggleDone(x) {
@@ -532,11 +550,13 @@
   async function createFromQuick(text, opts = {}) {
     const p = parseQuick(text);
     if (!p.title) { toast(t("t_type_name")); return null; }
-    const list = matchList(p.list) || (opts.listId && writableList(opts.listId)) || (S.listFilter && writableList(S.listFilter)) || defaultList();
+    const wantQ = opts.quad || p.quad || 0, qm = quadLists();
+    const qList = !p.list && !opts.listId && wantQ && qm && qm[wantQ] ? writableList(qm[wantQ]) : null;
+    const list = matchList(p.list) || (opts.listId && writableList(opts.listId)) || qList || (S.listFilter && writableList(S.listFilter)) || defaultList();
     if (!list) { toast(t("t_no_list")); return null; }
     const col = opts.column || S.settings.columns.find((c) => c.status === "notStarted") || S.settings.columns[0];
     const draft = { categories: [], importance: "normal", status: "notStarted" };
-    Object.assign(draft, quadPatch(draft, opts.quad || p.quad || 4));
+    if (!quadOfList(list.id)) Object.assign(draft, quadPatch(draft, wantQ || 4));
     draft.categories = draft.categories.concat(p.labels);
     Object.assign(draft, columnPatch(draft, col));
     const body = { title: p.title, importance: draft.importance, categories: draft.categories, status: draft.status };
@@ -849,7 +869,10 @@
     $("quadList").replaceChildren(...[1, 2, 3, 4].map((q) => {
       const inp = el("input", { type: "text", value: quadName(q) });
       inp.onchange = () => { S.settings.quads = S.settings.quads || {}; const v = inp.value.trim(); if (v && v !== t("q" + q)) S.settings.quads[q] = v; else delete S.settings.quads[q]; saveSettings(); render(); };
-      return el("li", null, el("span", { class: "lock" }, QDOT[q]), inp, el("span", { class: "muted small", style: "width:140px" }, t("qd" + q)));
+      const sel = el("select", { title: t("quad_list") });
+      fillSelect(sel, [["", t("quad_by_star")], ...S.lists.filter((l) => l.wellknownListName !== "flaggedEmails").map((l) => [l.id, "📁 " + l.displayName])], (S.settings.quadLists || {})[q] || "");
+      sel.onchange = () => { S.settings.quadLists = Object.assign({}, S.settings.quadLists || {}, { [q]: sel.value }); saveSettings(); render(); };
+      return el("li", { class: "quad-row" }, el("span", { class: "lock" }, QDOT[q]), inp, sel, el("span", { class: "muted small qd" }, t("qd" + q)));
     }));
   }
   async function retag(from, to) {
@@ -889,9 +912,19 @@
   }
 
   // ---------- Loading ----------
+  function detectQuadLists() {
+    if (S.settings.quadLists !== undefined) return; // already configured (or turned off) by the user
+    const pats = { 1: /^(do first|do now|zrób teraz|zrob teraz)/i, 2: /^(sc?hedule|plan|zaplanuj)/i, 3: /^(delegate|deleguj)/i, 4: /^(later|eliminate|delete|później|pozniej|usuń)/i };
+    const m = {}; let n = 0;
+    for (const q of [1, 2, 3, 4]) { const l = S.lists.find((k) => k.wellknownListName !== "flaggedEmails" && pats[q].test(k.displayName.trim())); if (l) { m[q] = l.id; n++; } }
+    if (n >= 2) { S.settings.quadLists = m; saveSettings(); toast(t("t_quad_lists"), 5000); }
+  }
   async function loadAll() {
-    try { const d = await API.loadAll(); S.lists = d.lists; S.tasks = d.tasks; adoptColumnsFromTasks(); render(); refreshDrawer(); }
-    catch (e) { fail(e); }
+    try {
+      const d = await API.loadAll(); S.lists = d.lists; S.tasks = d.tasks;
+      detectQuadLists(); adoptColumnsFromTasks(); render(); refreshDrawer();
+      if (d.failed && d.failed.length) toast("⚠ " + t("t_list_failed") + " " + d.failed.join(", "), 6000);
+    } catch (e) { fail(e); }
   }
   async function start() {
     loadSettings(); LANG = pickLang(); applyI18n(); applyTheme(); render();

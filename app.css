@@ -212,3 +212,7 @@ textarea{width:100%;resize:vertical}
 .drawer select,.drawer input:not([type=checkbox]){width:100%;min-width:0}
 .drawer-body{overflow-x:hidden}
 .drawer form.row input{width:auto}
+.quad-row{flex-wrap:wrap}
+.quad-row input[type=text]{flex:1 1 120px}
+.quad-row select{flex:1 1 150px;min-width:0}
+.quad-row .qd{width:100%;padding-left:58px}

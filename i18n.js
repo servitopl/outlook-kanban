@@ -21,7 +21,7 @@ window.KANBAN_I18N = {
     cols_help: "To do, In progress and Done follow the real task status. Custom columns are saved as a category on each task, so they sync to Outlook and To Do on all your devices.",
     new_col_ph: "New column, e.g. Waiting for client",
     prio_names: "Priority names (Eisenhower matrix)",
-    prio_help: "\"Important\" is the task's star, \"Urgent\" is a category. Rename the quadrants as you like.",
+    prio_help: "Each quadrant can use one of your To Do lists – changing priority then moves the task to that list. Without a list, \"Important\" is the star and \"Urgent\" is a category. Rename the quadrants as you like.",
     st_status: "status", st_custom: "custom", move_up: "Move left", move_down: "Move right", del_col: "Delete column",
     col_todo: "To do", col_doing: "In progress", col_done: "Done",
     q1: "Do first", q2: "Schedule", q3: "Delegate", q4: "Later",
@@ -40,7 +40,7 @@ window.KANBAN_I18N = {
     t_col_exists: "That column already exists", t_updated: "Updated {n} task(s)",
     t_outlook_only: "Open the add-in inside Outlook to use this.",
     c_delete_task: "Delete \"{name}\"?", c_delete_col: "Delete column \"{name}\"?", c_delete_col_n: "{n} task(s) go back to their status column.",
-    c_remove_att: "Remove {name}?", move_to: "Move to", subtasks: "Sub-tasks", add_subtask_ph: "Add sub-task… e.g. Order chairs fri !1", parent: "Parent task", no_parent: "— none —", person: "Person", person_ph: "Who does it?", comments: "Comments", comment_ph: "Write a comment…", to_subtask: "Turn into sub-task", t_step_to_child: "Step turned into a sub-task ✓", hide_children: "Show sub-tasks only inside their parent task (hide them on the board and matrix)", t_moving: "Moving to {list}…", t_moved: "Moved to {list} ✓", moved_note: "→ Moved to list: {list}", not_found: "not found", screenshot: "Screenshot", untitled: "(untitled)"
+    c_remove_att: "Remove {name}?", move_to: "Move to", quad_list: "List for this quadrant", quad_by_star: "— by star / Urgent —", t_quad_lists: "Your quadrant lists were detected – the matrix now uses them (change in ⚙ Settings)", t_list_failed: "Could not load list(s):", subtasks: "Sub-tasks", add_subtask_ph: "Add sub-task… e.g. Order chairs fri !1", parent: "Parent task", no_parent: "— none —", person: "Person", person_ph: "Who does it?", comments: "Comments", comment_ph: "Write a comment…", to_subtask: "Turn into sub-task", t_step_to_child: "Step turned into a sub-task ✓", hide_children: "Show sub-tasks only inside their parent task (hide them on the board and matrix)", t_moving: "Moving to {list}…", t_moved: "Moved to {list} ✓", moved_note: "→ Moved to list: {list}", not_found: "not found", screenshot: "Screenshot", untitled: "(untitled)"
   },
   pl: {
     v_board: "Tablica", v_matrix: "Macierz", v_today: "Dziś", v_upcoming: "Nadchodzące",
@@ -63,7 +63,7 @@ window.KANBAN_I18N = {
     cols_help: "Do zrobienia, W toku i Zrobione odpowiadają prawdziwemu statusowi zadania. Własne kolumny zapisują się jako kategoria zadania, więc synchronizują się z Outlookiem i To Do na wszystkich urządzeniach.",
     new_col_ph: "Nowa kolumna, np. Czeka na klienta",
     prio_names: "Nazwy priorytetów (macierz Eisenhowera)",
-    prio_help: "„Ważne” to gwiazdka zadania, „Pilne” to kategoria. Nazwy ćwiartek możesz zmienić.",
+    prio_help: "Każda ćwiartka może korzystać z jednej z Twoich list To Do – zmiana priorytetu przenosi wtedy zadanie na tę listę. Bez listy „Ważne” to gwiazdka, a „Pilne” to kategoria. Nazwy ćwiartek możesz zmienić.",
     st_status: "status", st_custom: "własna", move_up: "W lewo", move_down: "W prawo", del_col: "Usuń kolumnę",
     col_todo: "Do zrobienia", col_doing: "W toku", col_done: "Zrobione",
     q1: "Zrób teraz", q2: "Zaplanuj", q3: "Deleguj", q4: "Później",
@@ -82,6 +82,6 @@ window.KANBAN_I18N = {
     t_col_exists: "Taka kolumna już istnieje", t_updated: "Zaktualizowano zadania: {n}",
     t_outlook_only: "Otwórz dodatek w Outlooku, aby tego użyć.",
     c_delete_task: "Usunąć „{name}”?", c_delete_col: "Usunąć kolumnę „{name}”?", c_delete_col_n: "Zadania ({n}) wrócą do kolumny swojego statusu.",
-    c_remove_att: "Usunąć {name}?", move_to: "Przenieś do", subtasks: "Podzadania", add_subtask_ph: "Dodaj podzadanie… np. Zamówić krzesła pt !1", parent: "Zadanie nadrzędne", no_parent: "— brak —", person: "Osoba", person_ph: "Kto to robi?", comments: "Komentarze", comment_ph: "Napisz komentarz…", to_subtask: "Zamień w podzadanie", t_step_to_child: "Krok zamieniony w podzadanie ✓", hide_children: "Pokazuj podzadania tylko w zadaniu nadrzędnym (ukryj je na tablicy i w macierzy)", t_moving: "Przenoszenie do: {list}…", t_moved: "Przeniesiono do: {list} ✓", moved_note: "→ Przeniesiono do listy: {list}", not_found: "nie znaleziono", screenshot: "Zrzut ekranu", untitled: "(bez nazwy)"
+    c_remove_att: "Usunąć {name}?", move_to: "Przenieś do", quad_list: "Lista dla tej ćwiartki", quad_by_star: "— wg gwiazdki / Pilne —", t_quad_lists: "Wykryto Twoje listy macierzy – ćwiartki korzystają teraz z nich (zmiana w ⚙ Ustawieniach)", t_list_failed: "Nie udało się wczytać list:", subtasks: "Podzadania", add_subtask_ph: "Dodaj podzadanie… np. Zamówić krzesła pt !1", parent: "Zadanie nadrzędne", no_parent: "— brak —", person: "Osoba", person_ph: "Kto to robi?", comments: "Komentarze", comment_ph: "Napisz komentarz…", to_subtask: "Zamień w podzadanie", t_step_to_child: "Krok zamieniony w podzadanie ✓", hide_children: "Pokazuj podzadania tylko w zadaniu nadrzędnym (ukryj je na tablicy i w macierzy)", t_moving: "Przenoszenie do: {list}…", t_moved: "Przeniesiono do: {list} ✓", moved_note: "→ Przeniesiono do listy: {list}", not_found: "nie znaleziono", screenshot: "Zrzut ekranu", untitled: "(bez nazwy)"
   }
 };
