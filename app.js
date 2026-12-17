@@ -8,7 +8,7 @@
   const CFG = window.KANBAN_CONFIG || {};
   const PARAMS = new URLSearchParams(location.search);
   const DEMO = PARAMS.has("demo") || !CFG.clientId || /PASTE/i.test(CFG.clientId);
-  const SCOPES = ["User.Read", "Tasks.ReadWrite", "Mail.Read"];
+  const SCOPES = ["User.Read", "Tasks.ReadWrite"]; // no mailbox access: the open email is read through Outlook itself
   const GRAPH = "https://graph.microsoft.com/v1.0";
   const URGENT = "Urgent";
   const PARENT_APP = "Kanban parent"; // linked resource on a sub-task that points to its parent task
@@ -326,28 +326,40 @@
     async removeStep(x, s) { return g(`/me/todo/lists/${x.listId}/tasks/${x.id}/checklistItems/${s.id}`, { method: "DELETE" }); },
     async addLink(x, res) { return g(`/me/todo/lists/${x.listId}/tasks/${x.id}/linkedResources`, { method: "POST", body: res }); },
     async removeLink(x, r) { if (r.id) return g(`/me/todo/lists/${x.listId}/tasks/${x.id}/linkedResources/${r.id}`, { method: "DELETE" }); },
+    // Uses only the email that is open in Outlook (Office.js, ReadItem permission) – no access to the rest of the mailbox.
     async taskFromCurrentEmail(listId) {
-      const item = Office.context.mailbox.item;
-      const restId = Office.context.mailbox.convertToRestId(item.itemId, Office.MailboxEnums.RestVersion.v2_0);
-      const m = await g(`/me/messages/${restId}?$select=subject,webLink,bodyPreview,from,hasAttachments`);
-      const from = m.from && m.from.emailAddress ? m.from.emailAddress.name || m.from.emailAddress.address : "";
-      const x = await this.create(listId, {
-        title: m.subject || t("untitled"),
-        body: { content: (from ? "From: " + from + "\n\n" : "") + (m.bodyPreview || ""), contentType: "text" },
-        linkedResources: [{ webUrl: m.webLink, applicationName: "Outlook", displayName: m.subject || "Email" }]
-      });
-      let copied = 0;
-      if (m.hasAttachments) {
-        const atts = (await g(`/me/messages/${restId}/attachments?$select=id,name,size,contentType,isInline`)).value || [];
-        for (const a of atts) {
-          if (a["@odata.type"] !== "#microsoft.graph.fileAttachment" || a.isInline) continue;
-          const blob = await (await g(`/me/messages/${restId}/attachments/${a.id}/$value`, { raw: true })).blob();
-          await this.addAttachment(x, new File([blob], a.name, { type: a.contentType || blob.type }));
+      const mb = Office.context.mailbox, item = mb.item;
+      const call = (fn) => new Promise((res, rej) => fn((r) => (r.status === Office.AsyncResultStatus.Succeeded ? res(r.value) : rej(new Error(r.error && r.error.message || "Outlook error")))));
+      const subject = item.subject || t("untitled");
+      const from = item.from ? item.from.displayName || item.from.emailAddress : "";
+      let preview = "";
+      try { preview = (await call((cb) => item.body.getAsync(Office.CoercionType.Text, cb))).replace(/\s+\n/g, "\n").trim().slice(0, 600); } catch (e) {}
+      let link = "";
+      try {
+        const host = (mb.userProfile && mb.userProfile.accountType === "msa") ? "https://outlook.live.com" : "https://outlook.office.com";
+        link = host + "/owa/?ItemID=" + encodeURIComponent(item.itemId) + "&exvsurl=1&viewmodel=ReadMessageItem";
+      } catch (e) {}
+      const x = await this.create(listId, Object.assign({
+        title: subject,
+        body: { content: (from ? "From: " + from + "\n\n" : "") + preview, contentType: "text" }
+      }, link ? { linkedResources: [{ webUrl: link, applicationName: "Outlook", displayName: subject }] } : {}));
+      let copied = 0, skipped = 0;
+      const atts = (item.attachments || []).filter((a) => a.attachmentType === "file" && !a.isInline);
+      const canRead = Office.context.requirements.isSetSupported("Mailbox", "1.8") && item.getAttachmentContentAsync;
+      for (const a of atts) {
+        if (!canRead) { skipped++; continue; }
+        try {
+          const c = await call((cb) => item.getAttachmentContentAsync(a.id, cb));
+          if (c.format !== "base64") { skipped++; continue; }
+          const bin = atob(c.content), arr = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+          await this.addAttachment(x, new File([arr], a.name, { type: a.contentType || "application/octet-stream" }));
           copied++;
-        }
+        } catch (e) { console.error(e); skipped++; }
       }
       x.hasAttachments = copied > 0;
-      return { task: x, copied };
+      if (link && !(x.linkedResources || []).length) x.linkedResources = [{ webUrl: link, applicationName: "Outlook", displayName: subject }];
+      return { task: x, copied, skipped };
     }
   };
 
@@ -979,7 +991,7 @@
     $("btnFromEmail").onclick = async () => {
       const list = (S.listFilter && writableList(S.listFilter)) || defaultList();
       toast(t("t_from_email"), 60000);
-      try { const { task, copied } = await API.taskFromCurrentEmail(list.id); S.tasks.push(task); render(); openDrawer(task.id); toast(copied ? t("t_created_atts", { n: copied }) : t("t_created")); }
+      try { const { task, copied, skipped } = await API.taskFromCurrentEmail(list.id); S.tasks.push(task); render(); openDrawer(task.id); toast((copied ? t("t_created_atts", { n: copied }) : t("t_created")) + (skipped ? " · " + t("t_atts_skipped", { n: skipped }) : ""), skipped ? 6000 : 2600); }
       catch (e) { fail(e); }
     };
 
