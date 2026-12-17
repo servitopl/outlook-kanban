@@ -216,3 +216,5 @@ textarea{width:100%;resize:vertical}
 .quad-row input[type=text]{flex:1 1 120px}
 .quad-row select{flex:1 1 150px;min-width:0}
 .quad-row .qd{width:100%;padding-left:58px}
+.chip.status{background:color-mix(in srgb,var(--c) 14%,var(--surface2));color:var(--ink)}
+.chip.status::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:2px}

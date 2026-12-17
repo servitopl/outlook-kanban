@@ -637,6 +637,7 @@
     const rem = reminderOf(x); if (rem) bits.push(el("span", null, "⏰ " + rem));
     const rc = recurOf(x); if (rc) bits.push(el("span", { title: t("rec_" + rc) }, "🔁"));
     const steps = x.checklistItems || []; if (steps.length) bits.push(el("span", null, "☑ " + steps.filter((s) => s.isChecked).length + "/" + steps.length));
+    if (S.view !== "board") { const col = columnOf(x); bits.push(el("span", { class: "chip status", style: "--c:" + col.color, title: t("column") }, colName(col))); }
     const kids = childrenOf(x); if (kids.length) bits.push(el("span", { title: t("subtasks") }, "⊞ " + kids.filter(isDone).length + "/" + kids.length));
     const parts = splitBody(x);
     if (parts.person) bits.push(el("span", null, "👤 " + parts.person));
